@@ -1,0 +1,57 @@
+name: Build Kasir Doni Ponsel APK
+
+on:
+  push:
+    branches: [ main, master ]
+  workflow_dispatch:
+
+jobs:
+  build-apk:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout Repository
+        uses: actions/checkout@v4
+
+      - name: Setup Java 17
+        uses: actions/setup-java@v4
+        with:
+          distribution: 'temurin'
+          java-version: '17'
+
+      - name: Setup Flutter
+        uses: subosito/flutter-action@v2
+        with:
+          flutter-version: '3.24.5'
+          channel: 'stable'
+
+      - name: Create Android Platform Files
+        run: |
+          if [ ! -d "android" ]; then
+            flutter create . --org com.doniponsel --project-name kasir_doni_ponsel --platforms=android
+          fi
+
+      - name: Configure Android Permissions & Signing
+        run: |
+          MANIFEST="android/app/src/main/AndroidManifest.xml"
+          if ! grep -q "android.permission.INTERNET" "$MANIFEST"; then
+            sed -i 's|<application|<uses-permission android:name="android.permission.INTERNET"/>\n    <application|' "$MANIFEST"
+          fi
+          sed -i 's/android:label="[^"]*"/android:label="Kasir Doni Ponsel"/' "$MANIFEST"
+
+      - name: Get Dependencies
+        run: flutter pub get
+
+      - name: Build Signed Release APK (Universal)
+        run: flutter build apk --release --no-tree-shake-icons --target-platform android-arm,android-arm64
+
+      - name: Build Split ARM64 APK (Backup)
+        run: flutter build apk --release --no-tree-shake-icons --split-per-abi
+
+      - name: Upload APK Artifacts
+        uses: actions/upload-artifact@v4
+        with:
+          name: kasir-doni-ponsel-v1.7.4-apk
+          path: |
+            build/app/outputs/flutter-apk/app-release.apk
+            build/app/outputs/flutter-apk/app-arm64-v8a-release.apk
+            build/app/outputs/flutter-apk/app-armeabi-v7a-release.apk
